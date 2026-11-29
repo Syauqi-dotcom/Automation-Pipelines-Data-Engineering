@@ -3,7 +3,7 @@ Lab 12 - Data Pipeline Automation
 =================================
 The Practice 10 script, split into tasks and run by Airflow on a schedule.
 
-    check_source_files >> extract_load >> dbt_run >> dbt_test >> report
+    check_source_files >> extract_load >> dbt_run >> dbt_test >> report >> export_monthly_revenue
 
   E + L : scripts/extract_load.py   (CSV  -> DuckDB raw.*)
   T     : dbt run                   (raw  -> staging.* -> dw.* star schema)
@@ -96,8 +96,22 @@ def retail_pipeline():
         finally:
             con.close()
 
+    @task
+    def export_monthly_revenue() -> str:
+        import duckdb
+
+        out = LAB_HOME / "data" / "export" / "monthly_revenue.csv"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        con = duckdb.connect(str(DB_PATH), read_only=True)
+        try:
+            con.sql("SELECT * FROM dw.mart_monthly_revenue ORDER BY ym, revenue DESC").write_csv(str(out))
+        finally:
+            con.close()
+        print(f"Exported to {out}")
+        return str(out)
+
     loaded = extract_load(check_source_files())
-    loaded >> dbt_run >> dbt_test >> report()
+    loaded >> dbt_run >> dbt_test >> report() >> export_monthly_revenue()
 
 
 retail_pipeline()
